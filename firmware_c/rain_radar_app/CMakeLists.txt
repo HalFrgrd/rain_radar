@@ -37,13 +37,18 @@ pico_sdk_init()
 add_executable(${NAME}
     main.cpp
     wifi_setup.cpp
+    config_portal.cpp
+    dhcpserver.c
+    dnsserver.c
     http_client_util.cpp
     data_fetching.cpp
     battery.cpp
+    ${PIMORONI_PICO_PATH}/micropython/modules/qrcode/c/qrcodegen.c
 )
 
 target_include_directories(${NAME} PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}
+    ${PIMORONI_PICO_PATH}/micropython/modules/qrcode/c
 )
 
 # Include required libraries
@@ -60,6 +65,8 @@ include(drivers/sdcard/sdcard)
 target_link_libraries(${NAME}
     pico_cyw43_arch_lwip_threadsafe_background 
     pico_stdlib
+    pico_flash
+    pico_rand
     inky_frame_7
     hardware_pwm
     hardware_spi

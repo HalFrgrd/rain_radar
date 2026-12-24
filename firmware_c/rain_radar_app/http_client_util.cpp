@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "pico/async_context.h"
+#include "pico/time.h"
 #include "lwip/altcp.h"
 #include "lwip/altcp_tls.h"
 #include "http_client_util.hpp"
@@ -69,6 +70,7 @@ namespace
         assert(arg);
         http_req_t *req = (http_req_t *)arg;
         HTTP_DEBUG("result %d len %u server_response %u err %d\n", httpc_result, rx_content_len, srv_res, err);
+        req->pcb = NULL;
         req->complete = true;
         req->result = httpc_result;
         if (req->result_fn)
@@ -88,6 +90,7 @@ namespace
             HTTP_ERROR("Failed to allocate PCB\n");
             return NULL;
         }
+        req->pcb = pcb;
         mbedtls_ssl_set_hostname((mbedtls_ssl_context *)altcp_tls_context(pcb), req->hostname);
         return pcb;
     }
@@ -140,6 +143,7 @@ namespace http_client_util
 #else
         const uint16_t default_port = 80;
 #endif
+        req->pcb = NULL;
         req->complete = false;
         req->settings.headers_done_fn = req->headers_fn ? internal_header_fn : NULL;
         req->settings.result_fn = internal_result_fn;
@@ -153,8 +157,8 @@ namespace http_client_util
         return ret;
     }
 
-    // Make a http request and only return when it has completed.
-    int http_client_request_sync(async_context_t *context, http_req_t *req)
+    // Make a http request and only return when it has completed (or timed out).
+    int http_client_request_sync(async_context_t *context, http_req_t *req, uint32_t timeout_ms)
     {
         assert(req);
         int ret = http_client_request_async(context, req);
@@ -162,10 +166,29 @@ namespace http_client_util
         {
             return ret;
         }
+        absolute_time_t deadline = make_timeout_time_ms(timeout_ms);
         while (!req->complete)
         {
             async_context_poll(context);
-            async_context_wait_for_work_ms(context, 1000);
+            if (time_reached(deadline))
+            {
+                HTTP_ERROR("HTTP request timed out after %lu ms, aborting...\n", (unsigned long)timeout_ms);
+                async_context_acquire_lock_blocking(context);
+                if (!req->complete && req->pcb != NULL)
+                {
+                    struct altcp_pcb *pcb = req->pcb;
+                    req->pcb = NULL;
+                    altcp_abort(pcb);
+                }
+                async_context_release_lock(context);
+                if (!req->complete)
+                {
+                    req->result = HTTPC_RESULT_ERR_TIMEOUT;
+                    req->complete = true;
+                }
+                break;
+            }
+            async_context_wait_for_work_ms(context, 500);
         }
         return req->result;
     }

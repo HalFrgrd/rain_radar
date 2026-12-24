@@ -2,8 +2,36 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <string>
 #include <string_view>
+#include <vector>
 #include <cassert>
+
+#if PICO_RP2350
+enum Colours : uint8_t {
+    BLACK = 0,
+    BLACK2 = 1,
+    YELLOW = 2,
+    RED = 3,
+    WHITE = 4,
+    BLUE = 5,
+    GREEN = 6,
+    CLEAN = 7
+};
+#elif PICO_RP2040
+enum Colours : uint8_t {
+    BLACK = 0,
+    WHITE = 1,
+    GREEN = 2,
+    BLUE = 3,
+    RED = 4,
+    YELLOW = 5,
+    ORANGE = 6,
+    CLEAN = 7
+};
+#else
+#error "Unsupported PICO architecture"
+#endif
 
 enum class Err : int8_t
 {
@@ -39,7 +67,16 @@ enum class Err : int8_t
     HTTP_SERVER_ERROR = -23,          // Other 5xx codes
     HTTP_UNKNOWN_ERROR = -24,         // Unrecognized HTTP status
 
-    COULDNT_PARSE_HEADER = -25
+    COULDNT_PARSE_HEADER = -25,
+
+    // Wi-Fi / Network specific errors
+    WIFI_NO_NET = -26,
+    WIFI_BAD_AUTH = -27,
+    WIFI_NO_IP = -28,
+    WIFI_LINK_FAIL = -29,
+    DNS_FAILED = -30,
+    SERVER_CONNECT_FAILED = -31,
+    DOWNLOAD_TRUNCATED = -32
 };
 
 constexpr std::string_view errToString(Err r)
@@ -98,10 +135,102 @@ constexpr std::string_view errToString(Err r)
         return "HTTP_UNKNOWN_ERROR";
     case Err::COULDNT_PARSE_HEADER:
         return "COULDNT_PARSE_HEADER";
+    case Err::WIFI_NO_NET:
+        return "WIFI_NO_NET";
+    case Err::WIFI_BAD_AUTH:
+        return "WIFI_BAD_AUTH";
+    case Err::WIFI_NO_IP:
+        return "WIFI_NO_IP";
+    case Err::WIFI_LINK_FAIL:
+        return "WIFI_LINK_FAIL";
+    case Err::DNS_FAILED:
+        return "DNS_FAILED";
+    case Err::SERVER_CONNECT_FAILED:
+        return "SERVER_CONNECT_FAILED";
+    case Err::DOWNLOAD_TRUNCATED:
+        return "DOWNLOAD_TRUNCATED";
     default:
         return "UNKNOWN";
     }
 }
+
+enum class FailStage : uint8_t
+{
+    NONE = 0,
+    WIFI_INIT,
+    WIFI_CONNECT,
+    DNS_LOOKUP,
+    SERVER_CONNECT,
+    HTTP_STATUS,
+    DOWNLOAD,
+    HEADER_PARSE,
+};
+
+constexpr std::string_view failStageToString(FailStage s)
+{
+    switch (s)
+    {
+    case FailStage::NONE:
+        return "NONE";
+    case FailStage::WIFI_INIT:
+        return "WIFI_INIT";
+    case FailStage::WIFI_CONNECT:
+        return "WIFI_CONNECT";
+    case FailStage::DNS_LOOKUP:
+        return "DNS_LOOKUP";
+    case FailStage::SERVER_CONNECT:
+        return "SERVER_CONNECT";
+    case FailStage::HTTP_STATUS:
+        return "HTTP_STATUS";
+    case FailStage::DOWNLOAD:
+        return "DOWNLOAD";
+    case FailStage::HEADER_PARSE:
+        return "HEADER_PARSE";
+    default:
+        return "UNKNOWN";
+    }
+}
+
+struct WifiAttemptDiag
+{
+    std::string ssid;
+    int link_status = 0;
+    std::string status_label;
+    uint32_t elapsed_ms = 0;
+};
+
+struct DiagInfo
+{
+    FailStage stage = FailStage::NONE;
+    Err err = Err::OK;
+    std::string headline;
+    std::string detail;
+
+    // Wi-Fi diagnostics
+    std::vector<WifiAttemptDiag> wifi_attempts;
+    bool wifi_connected = false;
+    std::string connected_ssid;
+    std::string ip_addr;
+    int32_t rssi = 0;
+    bool has_rssi = false;
+
+    // Server / HTTP diagnostics
+    std::string server_host;
+    std::string request_url;
+    bool http_attempted = false;
+    int httpc_result = -1;
+    std::string httpc_result_str;
+    uint32_t http_status = 0;
+    int lwip_err = 0;
+    size_t bytes_received = 0;
+    bool header_checked = false;
+    uint32_t header_magic = 0;
+    int8_t header_version = 0;
+
+    // Device diagnostics
+    std::string battery_status;
+    bool has_battery = false;
+};
 
 constexpr Err httpStatusToErr(int httpStatus)
 {

@@ -66,9 +66,13 @@ namespace http_client_util
          */
         httpc_connection_t settings;
         /*!
+         * Active altcp PCB pointer (tracked so hard timeouts can abort safely)
+         */
+        struct altcp_pcb *pcb;
+        /*!
          * Flag to indicate when the request is complete
          */
-        int complete;
+        volatile int complete;
         /*!
          * Overall result of http request, only valid when complete is set
          */
@@ -99,7 +103,7 @@ namespace http_client_util
      * @param req HTTP request parameters. As a minimum this should be initialised to zero with hostname and url set to valid values
      * @param result Returns the overall result of the http request when complete. Zero indicates success.
      */
-    int http_client_request_sync(struct async_context *context, http_req_t *req);
+    int http_client_request_sync(struct async_context *context, http_req_t *req, uint32_t timeout_ms = 45000);
 
     /*! \brief A http header callback that can be passed to \em http_client_init or \em http_client_init_secure
      *  \ingroup pico_http_client

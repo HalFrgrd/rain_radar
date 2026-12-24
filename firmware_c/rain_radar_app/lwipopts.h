@@ -23,6 +23,9 @@
 #define MEM_SIZE                    32768  // Increased for HTTPS/TLS reliability (was 4000)
 #endif
 #define MEMP_NUM_TCP_SEG            64     // Increased for better retransmission (was 32)
+#define MEMP_NUM_TCP_PCB            12     // Enough concurrent sockets for captive portal browsers
+#define MEMP_NUM_TCP_PCB_LISTEN     4
+#define MEMP_NUM_UDP_PCB            8      // DHCP server + DNS server + DNS/DHCP clients
 #define MEMP_NUM_ARP_QUEUE          10
 #define PBUF_POOL_SIZE              48     // Increased for buffering (was 24)
 #define LWIP_ARP                    1
